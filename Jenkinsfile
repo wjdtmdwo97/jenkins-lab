@@ -1,44 +1,30 @@
 pipeline {
-  agent any
-  options { timestamps() }
+    agent any
 
-  environment {
-    APP_NAME = "myapp"
-    APP_PORT = "8081"
-  }
+    stages {
+        stage('Checkout') {
+            steps {
+                echo "GitHub에서 코드 가져오기"
+                checkout scm
+            }
+        }
 
-  triggers { pollSCM('* * * * *') } // Webhook 없으면 1분마다
+        stage('Build Docker Image') {
+            steps {
+                echo "도커 이미지 빌드"
+                sh 'docker build -t myapp:latest .'
+            }
+        }
 
-  stages {
-    stage('Checkout') {
-      steps { checkout scm }
+        stage('Run Container') {
+            steps {
+                echo "도커 컨테이너 실행"
+                sh '''
+                    docker rm -f myapp || true
+                    docker run -d --name myapp -p 8081:8080 myapp:latest
+                '''
+            }
+        }
     }
-    stage('Build Docker Image') {
-      steps {
-        sh '''
-          GIT_SHA=$(git rev-parse --short HEAD)
-          IMAGE=$APP_NAME:$GIT_SHA
-          echo "[INFO] Building $IMAGE"
-          docker build -t $IMAGE .
-          echo $IMAGE > .image_tag
-        '''
-      }
-    }
-    stage('Run Container') {
-      steps {
-        sh '''
-          IMAGE=$(cat .image_tag)
-          docker rm -f $APP_NAME || true
-          docker run -d --name $APP_NAME --restart unless-stopped \
-            -p $APP_PORT:8080 $IMAGE
-          docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Ports}}"
-        '''
-      }
-    }
-  }
-
-  post {
-    success { echo '✅ Build & Deploy Success' }
-    failure { echo '❌ Build Failed' }
-  }
 }
+
